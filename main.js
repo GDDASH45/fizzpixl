@@ -34,6 +34,9 @@ Version history:
 
 0.8.0:
     Support creating and managing multiple stencils
+
+0.9.0:
+    Add MP4 animation export and frame rotation
 */
 
 "use strict";
@@ -1241,6 +1244,11 @@ function rotateCurrentFrame(degrees) {
     rotatedCtx.fillRect(0, 0, WIDTH, HEIGHT);
     rotatedCtx.translate(WIDTH / 2, HEIGHT / 2);
     rotatedCtx.rotate(degrees * Math.PI / 180);
+
+    const scale = Math.abs(degrees) % 180 === 90
+        ? Math.min(WIDTH / HEIGHT, HEIGHT / WIDTH)
+        : 1;
+    rotatedCtx.scale(scale, scale);
     rotatedCtx.drawImage(canvas, -WIDTH / 2, -HEIGHT / 2);
 
     ctx.clearRect(0, 0, WIDTH, HEIGHT);
