@@ -784,10 +784,53 @@ addTool("filledRectangle", "Filled Rectangle");
 addTool("circle", "Circle");
 addTool("filledCircle", "Filled Circle");
 addTool("selection", "Selection");
+addTool("text", "Text");
 addTool("gradient", "Gradient");
 addTool("stencil", "Stencil");
 
 selectTool("pencil");
+
+// Text controls
+
+const textControls = document.createElement("div");
+textControls.id = "text-controls";
+textControls.style.display = "flex";
+textControls.style.flexWrap = "wrap";
+textControls.style.alignItems = "center";
+textControls.style.gap = "6px";
+
+const textInput = document.createElement("input");
+textInput.type = "text";
+textInput.placeholder = "Text to place";
+textInput.setAttribute("aria-label", "Text to place");
+textInput.style.width = "220px";
+textInput.style.padding = "6px";
+textInput.style.background = "#333";
+textInput.style.color = "white";
+textInput.style.border = "1px solid #666";
+textInput.style.borderRadius = "4px";
+textControls.appendChild(textInput);
+
+const textSizeLabel = document.createElement("label");
+textSizeLabel.textContent = "Font size:";
+textSizeLabel.className = "section-label";
+textControls.appendChild(textSizeLabel);
+
+const textSizeInput = document.createElement("input");
+textSizeInput.type = "number";
+textSizeInput.min = "1";
+textSizeInput.max = "128";
+textSizeInput.value = "16";
+textSizeInput.style.width = "64px";
+textSizeInput.style.padding = "6px";
+textSizeInput.style.background = "#333";
+textSizeInput.style.color = "white";
+textSizeInput.style.border = "1px solid #666";
+textSizeInput.style.borderRadius = "4px";
+textSizeInput.setAttribute("aria-label", "Text font size");
+textControls.appendChild(textSizeInput);
+
+editor.insertBefore(textControls, status);
 
 // Pencil sizes
 
@@ -2508,6 +2551,37 @@ canvas.addEventListener("pointerdown", event => {
         return;
     }
 
+    if (tool === "text") {
+        const value = textInput.value;
+        const fontSize = Math.max(1, Math.min(128, Number(textSizeInput.value) || 16));
+
+        if (!value) {
+            textInput.focus();
+            setStatus("Enter text, then click the canvas to place it");
+            return;
+        }
+
+        pushHistory();
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, WIDTH, HEIGHT);
+        ctx.clip();
+        ctx.fillStyle = color;
+        ctx.font = fontSize + "px monospace";
+        ctx.textBaseline = "top";
+
+        const lines = value.split("\\n");
+        lines.forEach((line, index) => {
+            ctx.fillText(line, pos.x, pos.y + index * (fontSize + 2));
+        });
+
+        ctx.restore();
+        drawOnionSkin();
+        syncActiveProjectFile();
+        setStatus("Placed text");
+        return;
+    }
+
     if (tool === "selection") {
         drawing = true;
 
@@ -2780,6 +2854,10 @@ document.addEventListener("keydown", event => {
 
         case "m":
             selectTool("selection");
+            break;
+
+        case "t":
+            selectTool("text");
             break;
 
         case "escape":
