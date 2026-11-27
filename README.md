@@ -1,6 +1,6 @@
-# Fizzpixl
+# Fizzpixl 1.0.0
 
-Fizzpixl 0.8.0 is a browser-based pixel editor with drawing tools, multiple project images, a frame-based animation editor, gradients, and reusable stencils. It runs locally without a build step or external dependencies.
+Fizzpixl 1.0.0 is a browser-based pixel editor with drawing and text tools, selection transforms, multiple project images, a reorderable frame-based animation editor, MP4 export, gradients, and reusable stencils. It runs locally without a build step or external dependencies.
 
 ## Run
 
@@ -62,6 +62,6 @@ Open **Stencil editor and library** to draw reusable 32 × 32 stencils. Select *
 - **Save PNG** exports the current canvas frame as a PNG.
 - **Save Project** downloads the project as an `.fizzpixl` file, including its images, animation frames, and playback speeds.
 - **Load Image** imports an image onto the current canvas.
-- **Load Project** opens a saved project. The editor supports Fizzpixl 0.8.0, 0.7.0, 0.6.0, 0.5.0, 0.4.0, and legacy 0.3.0 projects.
+- **Load Project** opens a saved project. The editor supports Fizzpixl 1.0.0 and earlier 0.9.0, 0.8.0, 0.7.0, 0.6.0, 0.5.0, 0.4.0, and legacy 0.3.0 projects.
 
 Undo history is maintained separately for the currently edited frame and is reset when switching frames.
