@@ -1227,45 +1227,73 @@ editor.insertBefore(rotationControls, viewport);
 
 const rotationLabel = document.createElement("span");
 rotationLabel.className = "section-label";
-rotationLabel.textContent = "Rotate current frame:";
+rotationLabel.textContent = "Rotate selection:";
 rotationControls.appendChild(rotationLabel);
 
-function rotateCurrentFrame(degrees) {
+function rotateSelection(degrees) {
     if (animationTimer !== null) return;
+
+    if (!selection) {
+        setStatus("Select an area before rotating");
+        return;
+    }
+
+    const { x, y, w, h } = selection;
+    const outputWidth = Math.abs(degrees) % 180 === 90 ? h : w;
+    const outputHeight = Math.abs(degrees) % 180 === 90 ? w : h;
+
+    const sourceCanvas = document.createElement("canvas");
+    sourceCanvas.width = w;
+    sourceCanvas.height = h;
+    sourceCanvas.getContext("2d").putImageData(
+        ctx.getImageData(x, y, w, h),
+        0,
+        0
+    );
+
+    const rotatedCanvas = document.createElement("canvas");
+    rotatedCanvas.width = outputWidth;
+    rotatedCanvas.height = outputHeight;
+
+    const rotatedCtx = rotatedCanvas.getContext("2d");
+    rotatedCtx.translate(outputWidth / 2, outputHeight / 2);
+    rotatedCtx.rotate(degrees * Math.PI / 180);
+    rotatedCtx.drawImage(sourceCanvas, -w / 2, -h / 2);
+
+    const centerX = x + w / 2;
+    const centerY = y + h / 2;
+    const newX = Math.max(0, Math.min(
+        WIDTH - outputWidth,
+        Math.round(centerX - outputWidth / 2)
+    ));
+    const newY = Math.max(0, Math.min(
+        HEIGHT - outputHeight,
+        Math.round(centerY - outputHeight / 2)
+    ));
 
     pushHistory();
 
-    const rotatedCanvas = document.createElement("canvas");
-    rotatedCanvas.width = WIDTH;
-    rotatedCanvas.height = HEIGHT;
-    const rotatedCtx = rotatedCanvas.getContext("2d");
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(x, y, w, h);
+    ctx.drawImage(rotatedCanvas, newX, newY);
 
-    rotatedCtx.fillStyle = "#000000";
-    rotatedCtx.fillRect(0, 0, WIDTH, HEIGHT);
-    rotatedCtx.translate(WIDTH / 2, HEIGHT / 2);
-    rotatedCtx.rotate(degrees * Math.PI / 180);
-
-    const scale = Math.abs(degrees) % 180 === 90
-        ? Math.min(WIDTH / HEIGHT, HEIGHT / WIDTH)
-        : 1;
-    rotatedCtx.scale(scale, scale);
-    rotatedCtx.drawImage(canvas, -WIDTH / 2, -HEIGHT / 2);
-
-    ctx.clearRect(0, 0, WIDTH, HEIGHT);
-    ctx.drawImage(rotatedCanvas, 0, 0);
+    selection = {
+        x: newX,
+        y: newY,
+        w: outputWidth,
+        h: outputHeight
+    };
 
     syncActiveProjectFile();
-    selection = null;
-    selectionClipboard = null;
-    clearPreview();
+    drawSelectionPreview();
     drawOnionSkin();
     updateAnimationTimeline();
-    setStatus("Current frame rotated " + degrees + " degrees");
+    setStatus("Selection rotated " + degrees + " degrees");
 }
 
-makeButton("Rotate 90° CCW", () => rotateCurrentFrame(-90), rotationControls);
-makeButton("Rotate 90° CW", () => rotateCurrentFrame(90), rotationControls);
-makeButton("Rotate 180°", () => rotateCurrentFrame(180), rotationControls);
+makeButton("Rotate 90° CCW", () => rotateSelection(-90), rotationControls);
+makeButton("Rotate 90° CW", () => rotateSelection(90), rotationControls);
+makeButton("Rotate 180°", () => rotateSelection(180), rotationControls);
 
 // Save PNG
 
