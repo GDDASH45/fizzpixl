@@ -1338,6 +1338,41 @@ makeButton("Rotate 90° CCW", () => rotateSelection(-90), rotationControls);
 makeButton("Rotate 90° CW", () => rotateSelection(90), rotationControls);
 makeButton("Rotate 180°", () => rotateSelection(180), rotationControls);
 
+function flipSelectionLeftRight() {
+    if (animationTimer !== null) return;
+
+    if (!selection) {
+        setStatus("Select an area before flipping");
+        return;
+    }
+
+    const { x, y, w, h } = selection;
+    const source = ctx.getImageData(x, y, w, h);
+
+    const flippedCanvas = document.createElement("canvas");
+    flippedCanvas.width = w;
+    flippedCanvas.height = h;
+
+    const flippedCtx = flippedCanvas.getContext("2d");
+    flippedCtx.translate(w, 0);
+    flippedCtx.scale(-1, 1);
+    flippedCtx.putImageData(source, 0, 0);
+
+    pushHistory();
+
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(x, y, w, h);
+    ctx.drawImage(flippedCanvas, x, y);
+
+    syncActiveProjectFile();
+    drawSelectionPreview();
+    drawOnionSkin();
+    updateAnimationTimeline();
+    setStatus("Selection flipped left-right");
+}
+
+makeButton("Flip Left-Right", flipSelectionLeftRight, rotationControls);
+
 // Save PNG
 
 makeButton("Save PNG", () => {
