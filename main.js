@@ -1378,6 +1378,7 @@ projectInput.addEventListener("change", async () => {
                 metadata.version === "0.5.0" ||
                 metadata.version === "0.6.0" ||
                 metadata.version === "0.7.0" ||
+                metadata.version === "0.8.0" ||
                 metadata.version === "0.9.0";
             if (
                 metadata.format !== "Fizzpixl" ||
