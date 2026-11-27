@@ -344,6 +344,20 @@ style.textContent = `
         gap: 4px;
         min-width: 82px;
         padding: 6px;
+        cursor: grab;
+    }
+
+    .animation-frame:active {
+        cursor: grabbing;
+    }
+
+    .animation-frame.dragging {
+        opacity: 0.4;
+    }
+
+    .animation-frame.drag-over {
+        outline: 2px dashed #4799ee;
+        outline-offset: 2px;
     }
 
     .animation-frame canvas {
@@ -1024,8 +1038,67 @@ function updateAnimationTimeline() {
         button.className = "animation-frame";
         button.classList.toggle("active", index === currentFrameIndex);
         button.disabled = animationTimer !== null;
-        button.title = `Go to frame ${index + 1}`;
+        button.draggable = animationTimer === null;
+        button.title = `Frame ${index + 1} — drag to reorder`;
         button.setAttribute("aria-label", `Frame ${index + 1}`);
+
+        button.addEventListener("dragstart", event => {
+            if (animationTimer !== null) {
+                event.preventDefault();
+                return;
+            }
+
+            button.classList.add("dragging");
+            event.dataTransfer.effectAllowed = "move";
+            event.dataTransfer.setData("text/plain", String(index));
+        });
+
+        button.addEventListener("dragend", () => {
+            button.classList.remove("dragging");
+            for (const frameButton of animationTimeline.children) {
+                frameButton.classList.remove("drag-over");
+            }
+        });
+
+        button.addEventListener("dragover", event => {
+            if (animationTimer !== null) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = "move";
+            button.classList.add("drag-over");
+        });
+
+        button.addEventListener("dragleave", () => {
+            button.classList.remove("drag-over");
+        });
+
+        button.addEventListener("drop", event => {
+            event.preventDefault();
+            button.classList.remove("drag-over");
+
+            const sourceIndex = Number(event.dataTransfer.getData("text/plain"));
+            const targetIndex = index;
+            const activeFile = getActiveProjectFile();
+
+            if (
+                animationTimer !== null ||
+                !activeFile ||
+                !Number.isInteger(sourceIndex) ||
+                sourceIndex < 0 ||
+                sourceIndex >= activeFile.frames.length ||
+                sourceIndex === targetIndex
+            ) return;
+
+            syncActiveProjectFile();
+            const activeFrame = activeFile.frames[currentFrameIndex];
+            const movedFrame = activeFile.frames.splice(sourceIndex, 1)[0];
+            activeFile.frames.splice(targetIndex, 0, movedFrame);
+
+            currentFrameIndex = activeFile.frames.indexOf(activeFrame);
+            ctx.putImageData(activeFrame, 0, 0);
+            resetEditorHistory();
+            updateAnimationTimeline();
+            setStatus(`Moved frame ${sourceIndex + 1} to position ${targetIndex + 1}`);
+        });
 
         const thumbnail = document.createElement("canvas");
         thumbnail.width = 68;
