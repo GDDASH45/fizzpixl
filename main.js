@@ -940,6 +940,12 @@ const playAnimationButton = makeButton(
     animationControls
 );
 
+const exportMP4Button = makeButton(
+    "Export MP4",
+    exportAnimationMP4,
+    animationControls
+);
+
 const onionSkinLabel = document.createElement("label");
 const onionSkinToggle = document.createElement("input");
 onionSkinToggle.type = "checkbox";
@@ -1208,6 +1214,51 @@ makeButton("Clear", () => {
     setStatus("Canvas cleared");
 });
 
+const rotationControls = document.createElement("div");
+rotationControls.id = "rotation-controls";
+rotationControls.style.display = "flex";
+rotationControls.style.flexWrap = "wrap";
+rotationControls.style.gap = "6px";
+rotationControls.style.alignItems = "center";
+editor.insertBefore(rotationControls, viewport);
+
+const rotationLabel = document.createElement("span");
+rotationLabel.className = "section-label";
+rotationLabel.textContent = "Rotate current frame:";
+rotationControls.appendChild(rotationLabel);
+
+function rotateCurrentFrame(degrees) {
+    if (animationTimer !== null) return;
+
+    pushHistory();
+
+    const rotatedCanvas = document.createElement("canvas");
+    rotatedCanvas.width = WIDTH;
+    rotatedCanvas.height = HEIGHT;
+    const rotatedCtx = rotatedCanvas.getContext("2d");
+
+    rotatedCtx.fillStyle = "#000000";
+    rotatedCtx.fillRect(0, 0, WIDTH, HEIGHT);
+    rotatedCtx.translate(WIDTH / 2, HEIGHT / 2);
+    rotatedCtx.rotate(degrees * Math.PI / 180);
+    rotatedCtx.drawImage(canvas, -WIDTH / 2, -HEIGHT / 2);
+
+    ctx.clearRect(0, 0, WIDTH, HEIGHT);
+    ctx.drawImage(rotatedCanvas, 0, 0);
+
+    syncActiveProjectFile();
+    selection = null;
+    selectionClipboard = null;
+    clearPreview();
+    drawOnionSkin();
+    updateAnimationTimeline();
+    setStatus("Current frame rotated " + degrees + " degrees");
+}
+
+makeButton("Rotate 90° CCW", () => rotateCurrentFrame(-90), rotationControls);
+makeButton("Rotate 90° CW", () => rotateCurrentFrame(90), rotationControls);
+makeButton("Rotate 180°", () => rotateCurrentFrame(180), rotationControls);
+
 // Save PNG
 
 makeButton("Save PNG", () => {
@@ -1327,7 +1378,7 @@ projectInput.addEventListener("change", async () => {
                 metadata.version === "0.5.0" ||
                 metadata.version === "0.6.0" ||
                 metadata.version === "0.7.0" ||
-                metadata.version === "0.8.0";
+                metadata.version === "0.9.0";
             if (
                 metadata.format !== "Fizzpixl" ||
                 (!isAnimationProject && metadata.version !== "0.4.0") ||
@@ -2723,6 +2774,113 @@ function exportPNG() {
     setStatus("PNG exported");
 }
 
+async function exportAnimationMP4() {
+    const file = getActiveProjectFile();
+    if (!file || file.frames.length === 0) {
+        setStatus("There are no animation frames to export");
+        return;
+    }
+
+    if (typeof MediaRecorder === "undefined") {
+        setStatus("MP4 export is not supported by this browser");
+        return;
+    }
+
+    const mimeTypes = [
+        "video/mp4;codecs=avc1.42E01E",
+        "video/mp4"
+    ];
+    const mimeType = mimeTypes.find(type => MediaRecorder.isTypeSupported(type));
+    if (!mimeType) {
+        setStatus("This browser cannot encode MP4 video. Try a browser with MP4 MediaRecorder support.");
+        return;
+    }
+
+    stopAnimation();
+    syncActiveProjectFile();
+
+    const fps = getAnimationFPS(file);
+    const frameDuration = 1000 / fps;
+    const renderCanvas = document.createElement("canvas");
+    renderCanvas.width = WIDTH;
+    renderCanvas.height = HEIGHT;
+
+    const renderCtx = renderCanvas.getContext("2d");
+    const stream = renderCanvas.captureStream(0);
+    const videoTrack = stream.getVideoTracks()[0];
+
+    if (!videoTrack || typeof videoTrack.requestFrame !== "function") {
+        stream.getTracks().forEach(track => track.stop());
+        setStatus("This browser does not support frame-by-frame video capture");
+        return;
+    }
+
+    const chunks = [];
+    let recorder;
+
+    try {
+        recorder = new MediaRecorder(stream, {
+            mimeType,
+            videoBitsPerSecond: 8000000
+        });
+    } catch (error) {
+        stream.getTracks().forEach(track => track.stop());
+        setStatus("Could not start MP4 encoder: " + error.message);
+        return;
+    }
+
+    recorder.addEventListener("dataavailable", event => {
+        if (event.data && event.data.size > 0) chunks.push(event.data);
+    });
+
+    const stopped = new Promise((resolve, reject) => {
+        recorder.addEventListener("stop", resolve, { once: true });
+        recorder.addEventListener("error", event => {
+            reject(event.error || new Error("MP4 recording failed"));
+        }, { once: true });
+    });
+
+    exportMP4Button.disabled = true;
+    playAnimationButton.disabled = true;
+    setStatus("Exporting MP4...");
+
+    try {
+        recorder.start();
+
+        await new Promise(resolve => setTimeout(resolve, 100));
+
+        for (let index = 0; index < file.frames.length; index++) {
+            renderCtx.putImageData(file.frames[index], 0, 0);
+            videoTrack.requestFrame();
+            setStatus("Exporting MP4: frame " + (index + 1) + " of " + file.frames.length);
+            await new Promise(resolve => setTimeout(resolve, frameDuration));
+        }
+
+        await new Promise(resolve => setTimeout(resolve, 100));
+        recorder.stop();
+        await stopped;
+
+        const blob = new Blob(chunks, { type: "video/mp4" });
+        if (blob.size === 0) throw new Error("The MP4 encoder produced an empty file");
+
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "animation.mp4";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+        setStatus("MP4 exported (" + file.frames.length + " frames at " + fps + " FPS)");
+    } catch (error) {
+        if (recorder.state !== "inactive") recorder.stop();
+        setStatus("MP4 export failed: " + error.message);
+    } finally {
+        stream.getTracks().forEach(track => track.stop());
+        exportMP4Button.disabled = false;
+        playAnimationButton.disabled = false;
+    }
+}
+
 async function saveProject() {
     stopAnimation();
     syncActiveProjectFile();
@@ -2791,7 +2949,7 @@ async function saveProject() {
     const metadataOffset = offset;
     const metadata = {
         format: "Fizzpixl",
-        version: "0.8.0",
+        version: "0.9.0",
         width: WIDTH,
         height: HEIGHT,
         files: metadataFiles
@@ -2836,4 +2994,4 @@ selectSize(1);
 drawGrid();
 
 createProjectFile("artwork.png");
-setStatus(stencilStorageWarning || "Fizzpixl 0.8.0 ready");
+setStatus(stencilStorageWarning || "Fizzpixl 0.9.0 ready");
