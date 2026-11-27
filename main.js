@@ -37,6 +37,9 @@ Version history:
 
 0.9.0:
     Add MP4 animation export and frame rotation
+
+1.0.0:
+    Add text, selection transforms, and frame reordering
 */
 
 "use strict";
@@ -106,6 +109,7 @@ const FZPX = {
 
 // Configuration
 
+const VERSION = "1.0.0";
 const WIDTH = 680;
 const HEIGHT = 480;
 const MAX_HISTORY = 50;
@@ -3044,7 +3048,7 @@ async function exportAnimationMP4() {
     try {
         recorder = new MediaRecorder(stream, {
             mimeType,
-            videoBitsPerSecond: 8000000
+            videoBitsPerSecond: 2000000
         });
     } catch (error) {
         stream.getTracks().forEach(track => track.stop());
