@@ -1813,7 +1813,9 @@ function selectColor(newColor) {
     hexColorInput.value = color;
 
     for (const [swatchColor, swatch] of colorSwatches) {
-        swatch.classList.toggle("selected", swatchColor === color);
+        const selected = swatchColor === color;
+        swatch.classList.toggle("selected", selected);
+        swatch.setAttribute("aria-pressed", String(selected));
     }
 }
 
@@ -1834,7 +1836,11 @@ for (const paletteColor of colors) {
     palette.appendChild(swatch);
 }
 
-selectColor(color);
+const initialSwatch = colorSwatches.get(color.toLowerCase());
+if (initialSwatch) {
+    initialSwatch.classList.add("selected");
+    initialSwatch.setAttribute("aria-pressed", "true");
+}
 
 colorPicker.addEventListener("input", () => {
     selectColor(colorPicker.value);
