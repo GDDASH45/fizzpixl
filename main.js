@@ -1467,10 +1467,15 @@ function flipSelectionLeftRight() {
     flippedCanvas.width = w;
     flippedCanvas.height = h;
 
+    const sourceCanvas = document.createElement("canvas");
+    sourceCanvas.width = w;
+    sourceCanvas.height = h;
+    sourceCanvas.getContext("2d").putImageData(source, 0, 0);
+
     const flippedCtx = flippedCanvas.getContext("2d");
     flippedCtx.translate(w, 0);
     flippedCtx.scale(-1, 1);
-    flippedCtx.putImageData(source, 0, 0);
+    flippedCtx.drawImage(sourceCanvas, 0, 0);
 
     pushHistory();
 
