@@ -821,6 +821,7 @@ function addTool(name, label) {
 }
 
 addTool("pencil", "Pencil");
+addTool("smudge", "Smudge");
 addTool("eraser", "Eraser");
 addTool("fill", "Bucket Fill");
 addTool("eyedropper", "Eyedropper");
@@ -2323,6 +2324,63 @@ function drawPixel(x, y) {
     );
 }
 
+// Smudge brush: blend pixels from the previous brush position into the new one.
+
+function smudgeAt(x0, y0, x1, y1) {
+    const source = ctx.getImageData(0, 0, WIDTH, HEIGHT);
+    const size = brushSize;
+    const left = Math.max(0, x1 - Math.floor(size / 2));
+    const top = Math.max(0, y1 - Math.floor(size / 2));
+    const right = Math.min(WIDTH, left + size);
+    const bottom = Math.min(HEIGHT, top + size);
+    const patch = ctx.getImageData(left, top, right - left, bottom - top);
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+
+    for (let py = 0; py < patch.height; py++) {
+        for (let px = 0; px < patch.width; px++) {
+            const canvasX = left + px;
+            const canvasY = top + py;
+            const offsetX = canvasX - x1;
+            const offsetY = canvasY - y1;
+
+            if (offsetX * offsetX + offsetY * offsetY >
+                (size / 2) * (size / 2) + size) {
+                continue;
+            }
+
+            const sourceX = canvasX - dx;
+            const sourceY = canvasY - dy;
+
+            if (
+                sourceX < 0 || sourceX >= WIDTH ||
+                sourceY < 0 || sourceY >= HEIGHT
+            ) {
+                continue;
+            }
+
+            const sourceIndex = (sourceY * WIDTH + sourceX) * 4;
+            const targetIndex = (py * patch.width + px) * 4;
+            const sourceAlpha = source.data[sourceIndex + 3] / 255;
+            const targetAlpha = patch.data[targetIndex + 3] / 255;
+            const amount = 0.5;
+
+            for (let channel = 0; channel < 3; channel++) {
+                const sourceValue = source.data[sourceIndex + channel];
+                const targetValue = patch.data[targetIndex + channel];
+                patch.data[targetIndex + channel] =
+                    Math.round(targetValue * (1 - amount) + sourceValue * amount);
+            }
+
+            patch.data[targetIndex + 3] = Math.round(
+                (targetAlpha * (1 - amount) + sourceAlpha * amount) * 255
+            );
+        }
+    }
+
+    ctx.putImageData(patch, left, top);
+}
+
 // Line drawing
 
 function drawLine(x0, y0, x1, y1) {
@@ -2783,6 +2841,11 @@ canvas.addEventListener("pointermove", event => {
         drawLine(lastX, lastY, pos.x, pos.y);
     }
 
+    if (tool === "smudge") {
+        drawLine(lastX, lastY, pos.x, pos.y);
+        smudgeAt(lastX, lastY, pos.x, pos.y);
+    }
+
     if (
         tool === "line" ||
         tool === "rectangle" ||
@@ -2911,6 +2974,7 @@ canvas.addEventListener("pointerup", event => {
 
     drawing = false;
     drawOnionSkin();
+    syncActiveProjectFile();
 });
 
 canvas.addEventListener("pointercancel", () => {
