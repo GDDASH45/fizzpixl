@@ -1793,7 +1793,7 @@ palette.id = "palette";
 
 editor.insertBefore(palette, viewport);
 
-// 216 RGB cube colors, plus 10 extra grayscale shades.
+// 800 preset colors: the original RGB cube and grays, expanded with HSV shades.
 const colors = [];
 const colorLevels = ["00", "33", "66", "99", "cc", "ff"];
 
@@ -1808,6 +1808,75 @@ for (const red of colorLevels) {
 for (const shade of ["1a", "2e", "4d", "5c", "70", "8a", "a3", "b8", "d1", "eb"]) {
     const gray = "#" + shade + shade + shade;
     if (!colors.includes(gray)) colors.push(gray);
+}
+
+function hsvToHex(hue, saturation, value) {
+    const chroma = value * saturation;
+    const section = hue / 60;
+    const secondary = chroma * (1 - Math.abs(section % 2 - 1));
+    const offset = value - chroma;
+    let red = 0;
+    let green = 0;
+    let blue = 0;
+
+    if (section < 1) {
+        red = chroma;
+        green = secondary;
+    } else if (section < 2) {
+        red = secondary;
+        green = chroma;
+    } else if (section < 3) {
+        green = chroma;
+        blue = secondary;
+    } else if (section < 4) {
+        green = secondary;
+        blue = chroma;
+    } else if (section < 5) {
+        red = secondary;
+        blue = chroma;
+    } else {
+        red = chroma;
+        blue = secondary;
+    }
+
+    const toHex = channel => Math.round((channel + offset) * 255)
+        .toString(16)
+        .padStart(2, "0");
+
+    return "#" + toHex(red) + toHex(green) + toHex(blue);
+}
+
+const paletteCandidates = [];
+for (let hue = 0; hue < 360; hue += 5) {
+    for (const saturation of [0.28, 0.4, 0.52, 0.64, 0.76, 0.88, 1]) {
+        for (const value of [0.32, 0.43, 0.54, 0.65, 0.76, 0.87, 1]) {
+            paletteCandidates.push(hsvToHex(hue, saturation, value));
+        }
+    }
+}
+
+const paletteColorSet = new Set(colors);
+const additionalColorCount = 800 - colors.length;
+
+// Sample across the full hue range instead of filling one color family at a time.
+for (let index = 0; index < additionalColorCount; index++) {
+    const candidateIndex = Math.floor(
+        index * paletteCandidates.length / additionalColorCount
+    );
+    const candidate = paletteCandidates[candidateIndex];
+    if (!paletteColorSet.has(candidate)) {
+        colors.push(candidate);
+        paletteColorSet.add(candidate);
+    }
+}
+
+// Fill any slots skipped because a sampled color already existed.
+for (const candidate of paletteCandidates) {
+    if (colors.length >= 800) break;
+    if (!paletteColorSet.has(candidate)) {
+        colors.push(candidate);
+        paletteColorSet.add(candidate);
+    }
 }
 
 // Custom color picker
