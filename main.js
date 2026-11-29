@@ -1492,6 +1492,22 @@ makeButton("Save PNG", exportPNG);
 // Save project
 
 makeButton("Save Project", saveProject);
+makeButton("Save in Browser", () => {
+    saveToBrowserStorage().catch(error => {
+        setStatus("Browser save failed: " + error.message);
+    });
+});
+makeButton("Restore Browser Save", async () => {
+    try {
+        if (!autosaveDatabase) {
+            autosaveDatabase = await openAutosaveDatabase();
+        }
+        const restored = await restoreBrowserAutosave();
+        setStatus(restored ? "Restored browser save" : "No browser save was found");
+    } catch (error) {
+        setStatus("Browser restore failed: " + error.message);
+    }
+});
 
 // Image loading
 
