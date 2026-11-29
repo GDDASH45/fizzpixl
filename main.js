@@ -293,17 +293,45 @@ style.textContent = `
         z-index: 1;
     }
 
+    #palette {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, 27px);
+        align-items: start;
+        gap: 5px;
+        max-height: 220px;
+        overflow-y: auto;
+        padding: 4px;
+        background: #1d1d1d;
+        border: 1px solid #444;
+        border-radius: 4px;
+    }
+
     .swatch {
         width: 27px;
         height: 27px;
+        min-width: 27px;
         padding: 0;
         border: 2px solid #777;
+        border-radius: 3px;
+    }
+
+    .swatch:hover {
+        border-color: white;
+        transform: scale(1.12);
+        z-index: 1;
+    }
+
+    .swatch.selected {
+        outline: 2px solid white;
+        outline-offset: 1px;
+        border-color: #222;
     }
 
     #color-picker {
         width: 40px;
         height: 32px;
         cursor: pointer;
+        grid-column: 1 / -1;
     }
 
     #status {
@@ -1751,24 +1779,22 @@ palette.id = "palette";
 
 editor.insertBefore(palette, viewport);
 
-const colors = [
-    "#000000",
-    "#ffffff",
-    "#ff0000",
-    "#00ff00",
-    "#0000ff",
-    "#ffff00",
-    "#ff00ff",
-    "#00ffff",
-    "#ff8000",
-    "#804000",
-    "#808080",
-    "#c0c0c0",
-    "#800080",
-    "#008000",
-    "#000080",
-    "#ffc0cb"
-];
+// 216 RGB cube colors, plus 10 extra grayscale shades.
+const colors = [];
+const colorLevels = ["00", "33", "66", "99", "cc", "ff"];
+
+for (const red of colorLevels) {
+    for (const green of colorLevels) {
+        for (const blue of colorLevels) {
+            colors.push("#" + red + green + blue);
+        }
+    }
+}
+
+for (const shade of ["1a", "2e", "4d", "5c", "70", "8a", "a3", "b8", "d1", "eb"]) {
+    const gray = "#" + shade + shade + shade;
+    if (!colors.includes(gray)) colors.push(gray);
+}
 
 // Custom color picker
 
@@ -1779,10 +1805,16 @@ colorPicker.id = "color-picker";
 colorPicker.value = color;
 colorPicker.title = "Custom color";
 
+const colorSwatches = new Map();
+
 function selectColor(newColor) {
-    color = newColor;
+    color = newColor.toLowerCase();
     colorPicker.value = color;
     hexColorInput.value = color;
+
+    for (const [swatchColor, swatch] of colorSwatches) {
+        swatch.classList.toggle("selected", swatchColor === color);
+    }
 }
 
 for (const paletteColor of colors) {
@@ -1791,13 +1823,18 @@ for (const paletteColor of colors) {
     swatch.className = "swatch";
     swatch.style.backgroundColor = paletteColor;
     swatch.title = paletteColor;
+    swatch.setAttribute("aria-label", "Select color " + paletteColor);
+    swatch.setAttribute("aria-pressed", "false");
 
     swatch.addEventListener("click", () => {
         selectColor(paletteColor);
     });
 
+    colorSwatches.set(paletteColor, swatch);
     palette.appendChild(swatch);
 }
+
+selectColor(color);
 
 colorPicker.addEventListener("input", () => {
     selectColor(colorPicker.value);
