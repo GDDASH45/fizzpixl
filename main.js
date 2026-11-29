@@ -837,6 +837,8 @@ addTool("filledRectangle", "Filled Rectangle");
 addTool("circle", "Circle");
 addTool("filledCircle", "Filled Circle");
 addTool("selection", "Selection");
+makeButton("Copy Selection", () => copySelection());
+makeButton("Paste Selection", pasteSelection);
 addTool("text", "Text");
 addTool("gradient", "Gradient");
 addTool("stencil", "Stencil");
