@@ -116,6 +116,10 @@ const MAX_HISTORY = 50;
 const DEFAULT_ANIMATION_FPS = 8;
 const STENCIL_SIZE = 32;
 const STENCIL_STORAGE_KEY = "fizzpixl.stencils.v1";
+const AUTOSAVE_DB_NAME = "fizzpixl";
+const AUTOSAVE_DB_VERSION = 1;
+const AUTOSAVE_STORE_NAME = "projects";
+const AUTOSAVE_KEY = "latest";
 
 // Editor setup
 
@@ -567,6 +571,7 @@ function syncActiveProjectFile() {
         const imageData = ctx.getImageData(0, 0, WIDTH, HEIGHT);
         file.frames[currentFrameIndex] = imageData;
         file.imageData = imageData;
+        scheduleAutosave();
     }
 }
 
@@ -582,6 +587,7 @@ function updateProjectFileList() {
 
     projectFileSelect.value = String(activeProjectFile);
     updateAnimationTimeline();
+    scheduleAutosave();
 }
 
 function resetEditorHistory() {
@@ -1481,16 +1487,7 @@ makeButton("Flip Left-Right", flipSelectionLeftRight, rotationControls);
 
 // Save PNG
 
-makeButton("Save PNG", () => {
-    const link = document.createElement("a");
-
-    link.download = "artwork.png";
-    link.href = canvas.toDataURL("image/png");
-
-    link.click();
-
-    setStatus("PNG exported");
-});
+makeButton("Save PNG", exportPNG);
 
 // Save project
 
@@ -3096,15 +3093,32 @@ document.addEventListener("keydown", event => {
 
 // Save functions used by keyboard shortcuts
 
+function exportFileName(defaultName, extension) {
+    const suggested = defaultName.replace(/\\.[^.]+$/, "");
+    const entered = prompt("Export filename:", suggested);
+    if (entered === null) return null;
+
+    const clean = entered.trim().replace(/[\\/:*?"<>|]/g, "_");
+    if (!clean) {
+        alert("A filename is required.");
+        return null;
+    }
+
+    return clean.toLowerCase().endsWith("." + extension.toLowerCase())
+        ? clean
+        : clean + "." + extension;
+}
+
 function exportPNG() {
+    const name = exportFileName("artwork.png", "png");
+    if (!name) return;
+
     const link = document.createElement("a");
-
-    link.download = "artwork.png";
+    link.download = name;
     link.href = canvas.toDataURL("image/png");
-
     link.click();
 
-    setStatus("PNG exported");
+    setStatus("PNG exported as " + name);
 }
 
 async function exportAnimationMP4() {
@@ -3199,7 +3213,9 @@ async function exportAnimationMP4() {
         const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
         link.href = url;
-        link.download = "animation.mp4";
+        const exportName = exportFileName("animation.mp4", "mp4");
+        if (!exportName) return;
+        link.download = exportName;
         link.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
 
@@ -3311,7 +3327,12 @@ async function saveProject() {
     const link = document.createElement("a");
 
     link.href = url;
-    link.download = "artwork.fizzpixl";
+    const exportName = exportFileName("artwork.fizzpixl", "fizzpixl");
+    if (!exportName) {
+        URL.revokeObjectURL(url);
+        return;
+    }
+    link.download = exportName;
     link.click();
 
     setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -3320,11 +3341,149 @@ async function saveProject() {
     );
 }
 
+// Browser autosave (IndexedDB)
+
+let autosaveDatabase = null;
+let autosaveTimer = null;
+let autosaveReady = false;
+let autosaveWriteInProgress = false;
+
+function openAutosaveDatabase() {
+    return new Promise((resolve, reject) => {
+        if (!("indexedDB" in window)) {
+            reject(new Error("IndexedDB is unavailable"));
+            return;
+        }
+
+        const request = indexedDB.open(AUTOSAVE_DB_NAME, AUTOSAVE_DB_VERSION);
+        request.onupgradeneeded = () => {
+            const database = request.result;
+            if (!database.objectStoreNames.contains(AUTOSAVE_STORE_NAME)) {
+                database.createObjectStore(AUTOSAVE_STORE_NAME);
+            }
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error("Could not open browser storage"));
+    });
+}
+
+function scheduleAutosave() {
+    if (!autosaveReady || !autosaveDatabase) return;
+
+    clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(() => {
+        saveToBrowserStorage().catch(error => {
+            setStatus("Autosave failed: " + error.message);
+        });
+    }, 700);
+}
+
+async function saveToBrowserStorage() {
+    if (!autosaveDatabase || autosaveWriteInProgress || projectFiles.length === 0) return;
+
+    autosaveWriteInProgress = true;
+    try {
+        syncActiveProjectFileWithoutAutosave();
+
+        const snapshot = {
+            version: 1,
+            savedAt: Date.now(),
+            activeProjectIndex: projectFiles.findIndex(file => file.id === activeProjectFile),
+            currentFrameIndex,
+            files: projectFiles.map(file => ({
+                name: file.name,
+                fps: file.fps,
+                frames: file.frames.map(frame => ({
+                    width: frame.width,
+                    height: frame.height,
+                    data: new Uint8ClampedArray(frame.data)
+                }))
+            }))
+        };
+
+        await new Promise((resolve, reject) => {
+            const transaction = autosaveDatabase.transaction(AUTOSAVE_STORE_NAME, "readwrite");
+            transaction.objectStore(AUTOSAVE_STORE_NAME).put(snapshot, AUTOSAVE_KEY);
+            transaction.oncomplete = resolve;
+            transaction.onerror = () => reject(transaction.error || new Error("Browser storage write failed"));
+            transaction.onabort = () => reject(transaction.error || new Error("Browser storage write aborted"));
+        });
+        setStatus("Autosaved to this browser");
+    } finally {
+        autosaveWriteInProgress = false;
+    }
+}
+
+function syncActiveProjectFileWithoutAutosave() {
+    const file = projectFiles.find(item => item.id === activeProjectFile);
+    if (!file) return;
+
+    const imageData = ctx.getImageData(0, 0, WIDTH, HEIGHT);
+    file.frames[currentFrameIndex] = imageData;
+    file.imageData = imageData;
+}
+
+async function restoreBrowserAutosave() {
+    const snapshot = await new Promise((resolve, reject) => {
+        const transaction = autosaveDatabase.transaction(AUTOSAVE_STORE_NAME, "readonly");
+        const request = transaction.objectStore(AUTOSAVE_STORE_NAME).get(AUTOSAVE_KEY);
+        request.onsuccess = () => resolve(request.result || null);
+        request.onerror = () => reject(request.error || new Error("Could not read browser save"));
+    });
+
+    if (!snapshot || snapshot.version !== 1 || !Array.isArray(snapshot.files) || !snapshot.files.length) {
+        return false;
+    }
+
+    const restoredFiles = snapshot.files.map(file => ({
+        name: file.name,
+        fps: file.fps,
+        frames: file.frames.map(frame => new ImageData(
+            new Uint8ClampedArray(frame.data),
+            frame.width,
+            frame.height
+        ))
+    }));
+
+    loadProjectFiles(restoredFiles);
+    const activeIndex = Math.max(0, Math.min(
+        restoredFiles.length - 1,
+        Number(snapshot.activeProjectIndex) || 0
+    ));
+    const activeFile = projectFiles[activeIndex];
+    activeProjectFile = activeFile.id;
+    currentFrameIndex = Math.max(0, Math.min(
+        activeFile.frames.length - 1,
+        Number(snapshot.currentFrameIndex) || 0
+    ));
+    ctx.putImageData(activeFile.frames[currentFrameIndex], 0, 0);
+    updateProjectFileList();
+    drawOnionSkin();
+    return true;
+}
+
+async function initializeBrowserAutosave() {
+    try {
+        autosaveDatabase = await openAutosaveDatabase();
+        const restored = await restoreBrowserAutosave();
+        autosaveReady = true;
+
+        if (restored) {
+            setStatus("Restored your latest browser autosave");
+        } else {
+            createProjectFile("artwork.png");
+            setStatus("Ready — browser autosave enabled");
+        }
+    } catch (error) {
+        autosaveReady = false;
+        createProjectFile("artwork.png");
+        setStatus("Browser autosave unavailable: " + error.message);
+    }
+}
+
 // Initial state
 
 selectTool("pencil");
 selectSize(1);
 drawGrid();
-
-createProjectFile("artwork.png");
-setStatus(stencilStorageWarning || "Fizzpixl 0.9.0 ready");
+initializeBrowserAutosave();
