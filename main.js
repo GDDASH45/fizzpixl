@@ -2842,7 +2842,6 @@ canvas.addEventListener("pointermove", event => {
     }
 
     if (tool === "smudge") {
-        drawLine(lastX, lastY, pos.x, pos.y);
         smudgeAt(lastX, lastY, pos.x, pos.y);
     }
 
